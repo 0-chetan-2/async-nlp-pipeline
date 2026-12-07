@@ -1,4 +1,5 @@
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,12 @@ app = FastAPI(
 app.include_router(
     api_router,
     prefix="/api/v1",
+)
+
+app.mount(
+    "/ui",
+    StaticFiles(directory="app/static", html=True),
+    name="ui",
 )
 
 

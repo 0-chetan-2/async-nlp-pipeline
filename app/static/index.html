@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Async NLP Pipeline — Document Summarizer</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #0f172a;
+      --accent-hover: #1e293b;
+      --focus: #2563eb;
+      --green-bg: #ecfdf5;
+      --green-text: #065f46;
+      --green-border: #a7f3d0;
+      --amber-bg: #fffbeb;
+      --amber-text: #92400e;
+      --amber-border: #fde68a;
+      --blue-bg: #eff6ff;
+      --blue-text: #1d4ed8;
+      --blue-border: #bfdbfe;
+      --red-bg: #fef2f2;
+      --red-text: #991b1b;
+      --red-border: #fecaca;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .health-pill:hover {
+      border-color: var(--border-strong);
+    }
+
+    .health-pill:focus-visible,
+    button:focus-visible,
+    .dropzone:focus-within {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+
+    .health-pill[data-state="ok"] {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: var(--green-text);
+    }
+    .health-pill[data-state="ok"] .dot {
+      background: #10b981;
+    }
+
+    .health-pill[data-state="error"] {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red-text);
+    }
+    .health-pill[data-state="error"] .dot {
+      background: #ef4444;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 820px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-inline-size: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 0.9375rem;
+      font-weight: 600;
+    }
+
+    .hint {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+    }
+
+    /* Dropzone */
+    .dropzone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 6px;
+      padding: 28px 16px;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 6px;
+      background: var(--bg);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.is-dragover {
+      border-color: var(--focus);
+      background: var(--blue-bg);
+    }
+
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .dropzone-primary {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .dropzone-primary span {
+      color: var(--focus);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .dropzone-secondary {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+    }
+
+    .selected-file {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+
+    .selected-file[hidden] {
+      display: none;
+    }
+
+    .file-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-inline-size: 0;
+      flex: 1;
+    }
+
+    .file-name {
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-size {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-block-size: 36px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-color: var(--border-strong);
+      min-block-size: 30px;
+      padding: 0 10px;
+      font-size: 0.8125rem;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      padding: 0 6px;
+      min-block-size: 26px;
+      font-size: 0.75rem;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      background: var(--surface-muted);
+    }
+
+    /* Alert / error */
+    .alert {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--red-border);
+      background: var(--red-bg);
+      color: var(--red-text);
+      font-size: 0.8125rem;
+      word-break: break-word;
+    }
+
+    .alert[hidden] {
+      display: none;
+    }
+
+    /* Task status & result */
+    .empty-state {
+      padding: 18px 0;
+      text-align: center;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .task-identity {
+      min-inline-size: 0;
+      flex: 1;
+    }
+
+    .task-filename {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-id-line {
+      margin-top: 2px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      word-break: break-all;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      flex-shrink: 0;
+    }
+
+    .status-badge[data-status="PENDING"] {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      color: var(--amber-text);
+    }
+
+    .status-badge[data-status="PROCESSING"] {
+      background: var(--blue-bg);
+      border-color: var(--blue-border);
+      color: var(--blue-text);
+    }
+
+    .status-badge[data-status="SUCCESS"] {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: var(--green-text);
+    }
+
+    .status-badge[data-status="FAILED"] {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red-text);
+    }
+
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    .spinner[hidden] {
+      display: none;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spinner {
+        animation: none;
+        border-style: dotted;
+      }
+    }
+
+    .progress-note {
+      margin-top: 14px;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+    }
+
+    .result-box {
+      margin-top: 14px;
+    }
+
+    .result-box[hidden] {
+      display: none;
+    }
+
+    .result-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .result-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .result-stats code {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text);
+      background: var(--surface-muted);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .copy-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .copy-tip {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--green-text);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .copy-button[data-copied] + .copy-tip {
+      opacity: 1;
+    }
+
+    .copy-button[data-failed] + .copy-tip {
+      color: var(--red-text);
+      opacity: 1;
+    }
+
+    .summary-body {
+      padding: 14px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.9375rem;
+      line-height: 1.65;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Recent tasks sidebar */
+    .history-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .history-item-btn {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 3px;
+      text-align: left;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .history-item-btn:hover {
+      background: var(--bg);
+      border-color: var(--border-strong);
+    }
+
+    .history-item-btn[aria-current="true"] {
+      background: var(--surface-muted);
+      border-color: var(--border-strong);
+    }
+
+    .history-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-inline-size: 0;
+    }
+
+    .history-name {
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-inline-size: 0;
+    }
+
+    .history-status {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .history-status[data-status="SUCCESS"] { color: var(--green-text); }
+    .history-status[data-status="FAILED"] { color: var(--red-text); }
+    .history-status[data-status="PROCESSING"] { color: var(--blue-text); }
+    .history-status[data-status="PENDING"] { color: var(--amber-text); }
+
+    .history-id {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Async NLP Pipeline</h1>
+        <p>Upload a PDF or TXT document for asynchronous LexRank summarization</p>
+      </div>
+      <button type="button" id="health-pill" class="health-pill" data-state="checking" aria-live="polite" title="Click to re-check database health">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="health-text">System Status: Checking…</span>
+      </button>
+    </header>
+
+    <main class="layout">
+      <div class="main-col">
+        <!-- Upload Card -->
+        <section class="card" aria-labelledby="upload-heading">
+          <div class="card-header">
+            <h2 id="upload-heading" class="card-title">Upload Document</h2>
+            <span class="hint">.pdf or .txt · max 10 MB</span>
+          </div>
+
+          <form id="upload-form" novalidate>
+            <div id="dropzone" class="dropzone">
+              <input
+                id="file-input"
+                name="file"
+                type="file"
+                accept=".pdf,.txt,application/pdf,text/plain"
+                aria-label="Choose a PDF or TXT document"
+              />
+              <div class="dropzone-primary">
+                Drop a file here, or <span>browse</span>
+              </div>
+              <div class="dropzone-secondary">
+                Supports PDF and plain text files
+              </div>
+            </div>
+
+            <div id="selected-file" class="selected-file" hidden>
+              <div class="file-meta">
+                <span id="selected-name" class="file-name"></span>
+                <span id="selected-size" class="file-size"></span>
+              </div>
+              <button type="button" id="clear-file-btn" class="btn btn-ghost">Remove</button>
+            </div>
+
+            <div id="upload-error" class="alert" role="alert" hidden></div>
+
+            <div class="actions">
+              <button type="submit" id="submit-btn" class="btn btn-primary" disabled>
+                Summarize Document
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Task Status & Summary Card -->
+        <section class="card" aria-labelledby="result-heading" aria-live="polite">
+          <div class="card-header">
+            <h2 id="result-heading" class="card-title">Task Result</h2>
+          </div>
+
+          <div id="task-empty" class="empty-state">
+            Upload a document or select a recent job to view its status and summary.
+          </div>
+
+          <div id="task-panel" hidden>
+            <div class="task-meta">
+              <div class="task-identity">
+                <div id="task-filename" class="task-filename"></div>
+                <div id="task-id-display" class="task-id-line"></div>
+              </div>
+              <span id="task-status-badge" class="status-badge" data-status="PENDING">
+                <span id="task-spinner" class="spinner" aria-hidden="true"></span>
+                <span id="task-status-text">PENDING</span>
+              </span>
+            </div>
+
+            <p id="task-progress-note" class="progress-note" hidden></p>
+
+            <div id="task-error" class="alert" role="alert" hidden></div>
+
+            <div id="result-box" class="result-box" hidden>
+              <div class="result-toolbar">
+                <div class="result-stats">
+                  <span>Chunks: <code id="result-chunks">0</code></span>
+                  <span>Model: <code id="result-model">-</code></span>
+                </div>
+                <div class="copy-wrap">
+                  <button
+                    type="button"
+                    id="copy-summary-btn"
+                    class="btn btn-secondary copy-button"
+                  >
+                    Copy Summary
+                  </button>
+                  <span id="copy-tip" class="copy-tip" role="status"></span>
+                </div>
+              </div>
+              <div id="summary-text" class="summary-body"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Recent Jobs Sidebar -->
+      <aside class="card" aria-labelledby="history-heading">
+        <div class="card-header">
+          <h2 id="history-heading" class="card-title">Recent Jobs</h2>
+          <button type="button" id="clear-history-btn" class="btn btn-ghost" hidden>Clear</button>
+        </div>
+
+        <p id="history-empty" class="hint" style="margin: 0;">
+          No jobs yet. Uploaded tasks are saved locally in your browser.
+        </p>
+        <ul id="history-list" class="history-list" hidden></ul>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const MAX_FILE_SIZE = 10 * 1024 * 1024;
+      const POLL_INTERVAL_MS = 1500;
+      const STORAGE_KEY = "async_nlp_recent_tasks";
+      const MAX_HISTORY = 15;
+
+      const ALLOWED_EXTENSIONS = new Set([".pdf", ".txt"]);
+      const ALLOWED_MIME_TYPES = new Set(["application/pdf", "text/plain"]);
+
+      const els = {
+        healthPill: document.getElementById("health-pill"),
+        healthText: document.getElementById("health-text"),
+        uploadForm: document.getElementById("upload-form"),
+        dropzone: document.getElementById("dropzone"),
+        fileInput: document.getElementById("file-input"),
+        selectedFile: document.getElementById("selected-file"),
+        selectedName: document.getElementById("selected-name"),
+        selectedSize: document.getElementById("selected-size"),
+        clearFileBtn: document.getElementById("clear-file-btn"),
+        uploadError: document.getElementById("upload-error"),
+        submitBtn: document.getElementById("submit-btn"),
+        taskEmpty: document.getElementById("task-empty"),
+        taskPanel: document.getElementById("task-panel"),
+        taskFilename: document.getElementById("task-filename"),
+        taskIdDisplay: document.getElementById("task-id-display"),
+        taskStatusBadge: document.getElementById("task-status-badge"),
+        taskSpinner: document.getElementById("task-spinner"),
+        taskStatusText: document.getElementById("task-status-text"),
+        taskProgressNote: document.getElementById("task-progress-note"),
+        taskError: document.getElementById("task-error"),
+        resultBox: document.getElementById("result-box"),
+        resultChunks: document.getElementById("result-chunks"),
+        resultModel: document.getElementById("result-model"),
+        summaryText: document.getElementById("summary-text"),
+        copySummaryBtn: document.getElementById("copy-summary-btn"),
+        copyTip: document.getElementById("copy-tip"),
+        historyEmpty: document.getElementById("history-empty"),
+        historyList: document.getElementById("history-list"),
+        clearHistoryBtn: document.getElementById("clear-history-btn"),
+      };
+
+      let selectedFile = null;
+      let isUploading = false;
+      let activeTaskId = null;
+      let pollTimer = null;
+      let copyTimer = null;
+      let lastCopyAnnouncement = "";
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function getExtension(filename) {
+        const idx = filename.lastIndexOf(".");
+        return idx >= 0 ? filename.slice(idx).toLowerCase() : "";
+      }
+
+      function validateClientFile(file) {
+        if (!file) return "Please choose a file first.";
+        const ext = getExtension(file.name);
+        if (!ALLOWED_EXTENSIONS.has(ext)) {
+          return "Only PDF and TXT files are supported.";
+        }
+        if (file.type && !ALLOWED_MIME_TYPES.has(file.type)) {
+          return `Unsupported MIME type (${file.type}).`;
+        }
+        if (file.size === 0) {
+          return "File is empty.";
+        }
+        if (file.size > MAX_FILE_SIZE) {
+          return "File exceeds the 10 MB limit.";
+        }
+        return null;
+      }
+
+      async function extractErrorMessage(response) {
+        const text = await response.text();
+        if (!text) return `Request failed with HTTP ${response.status}.`;
+        try {
+          const data = JSON.parse(text);
+          if (typeof data.detail === "string") return data.detail;
+          if (Array.isArray(data.detail) && data.detail.length > 0) {
+            return data.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
+          }
+          if (data.error) return String(data.error);
+          return text;
+        } catch {
+          return text;
+        }
+      }
+
+      /* System health check */
+      async function checkDatabaseHealth() {
+        els.healthPill.dataset.state = "checking";
+        els.healthText.textContent = "System Status: Checking…";
+        try {
+          const res = await fetch("/health/db", { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.database === 1) {
+            els.healthPill.dataset.state = "ok";
+            els.healthText.textContent = "System Status: Online (DB Ready)";
+          } else {
+            els.healthPill.dataset.state = "error";
+            els.healthText.textContent = "System Status: DB Check Unexpected";
+          }
+        } catch {
+          els.healthPill.dataset.state = "error";
+          els.healthText.textContent = "System Status: Database Offline";
+        }
+      }
+
+      /* LocalStorage recent jobs */
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveHistory(items) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_HISTORY)));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+
+      function upsertHistory(taskId, filename, status) {
+        const items = loadHistory();
+        const existing = items.find((item) => item.task_id === taskId);
+        const entry = {
+          task_id: taskId,
+          filename: filename || (existing && existing.filename) || "Document",
+          status: status || (existing && existing.status) || "PENDING",
+          updatedAt: Date.now(),
+        };
+        const next = [entry, ...items.filter((item) => item.task_id !== taskId)];
+        saveHistory(next);
+        renderHistory();
+      }
+
+      function renderHistory() {
+        const items = loadHistory();
+        els.historyList.innerHTML = "";
+
+        if (items.length === 0) {
+          els.historyEmpty.hidden = false;
+          els.historyList.hidden = true;
+          els.clearHistoryBtn.hidden = true;
+          return;
+        }
+
+        els.historyEmpty.hidden = true;
+        els.historyList.hidden = false;
+        els.clearHistoryBtn.hidden = false;
+
+        for (const item of items) {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "history-item-btn";
+          btn.setAttribute("aria-current", item.task_id === activeTaskId ? "true" : "false");
+
+          const row = document.createElement("div");
+          row.className = "history-row";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "history-name";
+          nameSpan.textContent = item.filename;
+
+          const statusSpan = document.createElement("span");
+          statusSpan.className = "history-status";
+          statusSpan.dataset.status = item.status || "PENDING";
+          statusSpan.textContent = item.status || "PENDING";
+
+          const idSpan = document.createElement("span");
+          idSpan.className = "history-id";
+          idSpan.textContent = item.task_id;
+
+          row.append(nameSpan, statusSpan);
+          btn.append(row, idSpan);
+          btn.addEventListener("click", () => {
+            openTask(item.task_id, item.filename);
+          });
+          li.appendChild(btn);
+          els.historyList.appendChild(li);
+        }
+      }
+
+      /* File selection */
+      function showUploadError(message) {
+        if (!message) {
+          els.uploadError.hidden = true;
+          els.uploadError.textContent = "";
+        } else {
+          els.uploadError.hidden = false;
+          els.uploadError.textContent = message;
+        }
+      }
+
+      function setSelectedFile(file) {
+        showUploadError(null);
+        if (!file) {
+          selectedFile = null;
+          els.fileInput.value = "";
+          els.selectedFile.hidden = true;
+          els.submitBtn.disabled = true;
+          return;
+        }
+
+        els.selectedName.textContent = file.name;
+        els.selectedSize.textContent = formatBytes(file.size);
+        els.selectedFile.hidden = false;
+
+        const validationError = validateClientFile(file);
+        if (validationError) {
+          selectedFile = null;
+          showUploadError(validationError);
+          els.submitBtn.disabled = true;
+        } else {
+          selectedFile = file;
+          els.submitBtn.disabled = isUploading;
+        }
+      }
+
+      /* Task polling & rendering */
+      function stopPolling() {
+        if (pollTimer !== null) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      function renderTaskState({ taskId, filename, status, result, error }) {
+        els.taskEmpty.hidden = true;
+        els.taskPanel.hidden = false;
+
+        els.taskFilename.textContent = filename || "Document";
+        els.taskIdDisplay.textContent = `task_id: ${taskId}`;
+
+        els.taskStatusBadge.dataset.status = status;
+        els.taskStatusText.textContent = status;
+        els.taskSpinner.hidden = !(status === "PENDING" || status === "PROCESSING");
+
+        els.taskError.hidden = true;
+        els.taskError.textContent = "";
+        els.resultBox.hidden = true;
+        els.taskProgressNote.hidden = true;
+
+        if (status === "PENDING") {
+          els.taskProgressNote.hidden = false;
+          els.taskProgressNote.textContent = "Queued in Redis. Waiting for an available Celery worker…";
+        } else if (status === "PROCESSING") {
+          els.taskProgressNote.hidden = false;
+          els.taskProgressNote.textContent = "Extracting text and running LexRank summarization…";
+        } else if (status === "SUCCESS") {
+          els.resultBox.hidden = false;
+          els.resultChunks.textContent = result && result.chunk_count != null ? String(result.chunk_count) : "0";
+          els.resultModel.textContent = (result && result.model_version) || "-";
+          els.summaryText.textContent = (result && result.summary) || "(Empty summary returned)";
+        } else if (status === "FAILED") {
+          els.taskError.hidden = false;
+          els.taskError.textContent = error || "Task failed without an error message.";
+        }
+      }
+
+      async function pollTask(taskId, filename) {
+        if (taskId !== activeTaskId) return;
+
+        try {
+          const res = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}`, {
+            cache: "no-store",
+          });
+
+          if (!res.ok) {
+            const msg = await extractErrorMessage(res);
+            stopPolling();
+            renderTaskState({
+              taskId,
+              filename,
+              status: "FAILED",
+              result: null,
+              error: `HTTP ${res.status}: ${msg}`,
+            });
+            upsertHistory(taskId, filename, "FAILED");
+            return;
+          }
+
+          const data = await res.json();
+          if (taskId !== activeTaskId) return;
+
+          upsertHistory(taskId, filename, data.status);
+          renderTaskState({
+            taskId: data.task_id || taskId,
+            filename,
+            status: data.status,
+            result: data.result,
+            error: data.error,
+          });
+
+          if (data.status === "PENDING" || data.status === "PROCESSING") {
+            pollTimer = setTimeout(() => pollTask(taskId, filename), POLL_INTERVAL_MS);
+          } else {
+            stopPolling();
+          }
+        } catch (err) {
+          if (taskId !== activeTaskId) return;
+          stopPolling();
+          renderTaskState({
+            taskId,
+            filename,
+            status: "FAILED",
+            result: null,
+            error: `Network error while polling task status: ${err.message}`,
+          });
+        }
+      }
+
+      function openTask(taskId, filename) {
+        stopPolling();
+        activeTaskId = taskId;
+        const historyItem = loadHistory().find((item) => item.task_id === taskId);
+        const resolvedName = filename || (historyItem && historyItem.filename) || "Document";
+        const initialStatus = (historyItem && historyItem.status) || "PENDING";
+
+        renderHistory();
+        renderTaskState({
+          taskId,
+          filename: resolvedName,
+          status: initialStatus,
+          result: null,
+          error: null,
+        });
+        pollTask(taskId, resolvedName);
+      }
+
+      /* Copy summary button with accessible status and fallback */
+      function legacyCopy(text) {
+        const previousFocus = document.activeElement;
+        const field = Object.assign(document.createElement("textarea"), { value: text });
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+        document.body.append(field);
+        field.select();
+        try {
+          return document.execCommand("copy");
+        } finally {
+          field.remove();
+          previousFocus?.focus({ preventScroll: true });
+        }
+      }
+
+      function reportCopy(ok) {
+        clearTimeout(copyTimer);
+        els.copySummaryBtn.removeAttribute("data-copied");
+        els.copySummaryBtn.removeAttribute("data-failed");
+        let message = ok ? "Copied" : "Copy failed";
+        if (message === lastCopyAnnouncement) message += "\u00A0";
+        lastCopyAnnouncement = message;
+        els.copyTip.textContent = "";
+        void els.copySummaryBtn.offsetWidth;
+        els.copySummaryBtn.setAttribute(ok ? "data-copied" : "data-failed", "");
+        requestAnimationFrame(() => {
+          els.copyTip.textContent = message;
+        });
+        copyTimer = setTimeout(() => {
+          els.copySummaryBtn.removeAttribute("data-copied");
+          els.copySummaryBtn.removeAttribute("data-failed");
+          els.copyTip.textContent = "";
+        }, 2000);
+      }
+
+      els.copySummaryBtn.addEventListener("click", async () => {
+        const text = els.summaryText.innerText.trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          reportCopy(true);
+        } catch {
+          reportCopy(legacyCopy(text));
+        }
+      });
+
+      /* Event wiring */
+      els.healthPill.addEventListener("click", checkDatabaseHealth);
+
+      els.fileInput.addEventListener("change", (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (file) setSelectedFile(file);
+      });
+
+      ["dragenter", "dragover"].forEach((evt) => {
+        els.dropzone.addEventListener(evt, (event) => {
+          event.preventDefault();
+          els.dropzone.classList.add("is-dragover");
+        });
+      });
+
+      ["dragleave", "drop"].forEach((evt) => {
+        els.dropzone.addEventListener(evt, (event) => {
+          event.preventDefault();
+          els.dropzone.classList.remove("is-dragover");
+        });
+      });
+
+      els.dropzone.addEventListener("drop", (event) => {
+        const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+        if (file) setSelectedFile(file);
+      });
+
+      els.clearFileBtn.addEventListener("click", () => setSelectedFile(null));
+
+      els.clearHistoryBtn.addEventListener("click", () => {
+        localStorage.removeItem(STORAGE_KEY);
+        renderHistory();
+      });
+
+      els.uploadForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const validationError = validateClientFile(selectedFile);
+        if (validationError) {
+          showUploadError(validationError);
+          return;
+        }
+
+        const fileToUpload = selectedFile;
+        const formData = new FormData();
+        formData.append("file", fileToUpload);
+
+        showUploadError(null);
+        isUploading = true;
+        els.submitBtn.disabled = true;
+        els.submitBtn.textContent = "Uploading…";
+
+        try {
+          const res = await fetch("/api/v1/documents", {
+            method: "POST",
+            body: formData,
+          });
+
+          if (!res.ok) {
+            const msg = await extractErrorMessage(res);
+            showUploadError(`Upload failed (HTTP ${res.status}): ${msg}`);
+            return;
+          }
+
+          const data = await res.json();
+          upsertHistory(data.task_id, fileToUpload.name, "PENDING");
+          setSelectedFile(null);
+          openTask(data.task_id, fileToUpload.name);
+        } catch (err) {
+          showUploadError(`Network error during upload: ${err.message}`);
+        } finally {
+          isUploading = false;
+          els.submitBtn.textContent = "Summarize Document";
+          els.submitBtn.disabled = !selectedFile;
+        }
+      });
+
+      /* Initial load */
+      checkDatabaseHealth();
+      renderHistory();
+      const history = loadHistory();
+      if (history.length > 0) {
+        openTask(history[0].task_id, history[0].filename);
+      }
+    })();
+  </script>
+</body>
+</html>
