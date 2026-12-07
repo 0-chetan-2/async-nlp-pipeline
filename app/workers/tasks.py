@@ -126,6 +126,7 @@ def process_document_task(
                 task_id=task_uuid,
                 summary=result["summary"],
                 chunk_count=result["chunk_count"],
+                model_version=result["model_version"],
             )
 
             update_task_status(

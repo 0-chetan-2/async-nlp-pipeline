@@ -8,9 +8,10 @@ from app.schemas import TaskStatusResponse
 from app.services.result_service import get_result
 from app.services.task_service import get_task
 
-router = APIRouter()
-
-
+router = APIRouter(
+    prefix="/tasks",
+    tags=["Tasks"],
+)
 @router.get(
     "/{task_id}",
     response_model=TaskStatusResponse,

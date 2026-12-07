@@ -16,6 +16,7 @@ def save_result(
     task_id: UUID,
     summary: str,
     chunk_count: int,
+    model_version: str,
 ) -> Result:
 
     existing_result = db.execute(
@@ -27,7 +28,7 @@ def save_result(
     if existing_result is not None:
         existing_result.summary = summary
         existing_result.chunk_count = chunk_count
-        existing_result.model_version = MODEL_VERSION
+        existing_result.model_version = model_version
 
         return existing_result
 
@@ -35,7 +36,7 @@ def save_result(
         task_id=task_id,
         summary=summary,
         chunk_count=chunk_count,
-        model_version=MODEL_VERSION,
+        model_version=model_version,
     )
 
     db.add(result)
